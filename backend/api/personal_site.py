@@ -4,7 +4,7 @@ api/personal_site.py — AI 个人网站生成/预览/发布 API
 """
 import json
 import re
-import traceback
+from services.ai_boundary import ai_guard, ai_limits, pdf_text
 from datetime import datetime, timezone
 from flask import Blueprint, request, jsonify, make_response
 from backend.extensions import db
@@ -21,9 +21,9 @@ GENERATION_PROMPT = '''你是一个顶尖的个人网站设计架构师。
 
 要求：
 1. 你必须且只能输出 JSON，绝对不能输出任何其他文字、解释或 markdown 代码块。
-2. 极其重要：如果用户只给了非常宽泛的要求（比如：“帮我生成一个模板”或完全没给真实信息），你绝对【不能】输出空数据！你必须自动生成一份极其专业、内容丰富、耀眼的**完整虚拟简历数据**（包含优秀的假名、一流工作经历、2-3个出色项目、顶级学府学历、满屏技能等）来填满这个 JSON，模拟真实且高级的 landing page！
+2. 仅使用原文有依据的事实，未知内容留空，不生成虚构经历、项目、推荐或学历。
 3. 你的输出必须是 `{"blocks": [ ... ]}` 的格式。
-4. 你可以根据用户的侧重点自由决定选用以下哪些区块（支持任意组合，至少包含 5 个区块）：
+4. 你可以根据用户的侧重点自由决定选用以下哪些区块（支持任意组合，只展示有依据的区块）：
    - hero (封面/基本信息：必须包含 name, subtitle, 可以有 cta: {text, url})
    - about (个人简介)
    - stats (数据里程碑，如 "3+ Years", "50+ Projects")
@@ -160,47 +160,6 @@ import uuid
 
 def _get_uuid():
     return uuid.uuid4().hex[:8]
-
-def _fallback_from_text(text, prompt=""):
-    """当 AI 失败时，从纯文本构建最基础的 blocks"""
-    lines = [l.strip() for l in text.split("\n") if l.strip()]
-    name = lines[0] if lines else "未命名"
-    # 简单提取邮箱/电话
-    email = ""
-    phone = ""
-    for l in lines:
-        if not email:
-            m = re.search(r'[\w.-]+@[\w.-]+\.\w+', l)
-            if m:
-                email = m.group()
-        if not phone:
-            m = re.search(r'1[3-9]\d{9}', l)
-            if m:
-                phone = m.group()
-
-    return {
-        "blocks": [
-            {
-                "id": _get_uuid(), "type": "hero", "visible": True, "style": {"layout":"left", "variant":"card"},
-                "content": {"name": name, "subtitle": prompt[:60] if prompt else "期待在新舞台发光"}
-            },
-            {
-                "id": _get_uuid(), "type": "about", "visible": True, "style": {"layout":"center", "variant":"minimal"},
-                "content": {"text": "\n".join(lines[1:4]) if len(lines) > 1 else "这是一段默认的简介文本..."}
-            },
-            {
-                "id": _get_uuid(), "type": "contact", "visible": True, "style": {"layout":"center", "variant":"card"},
-                "content": {"email": email, "phone": phone}
-            },
-            {
-                "id": _get_uuid(), "type": "cta", "visible": True, "style": {"layout":"center", "variant":"solid"},
-                "content": {"title": "欢迎联系合作", "desc": "若您在寻找靠谱伙伴，我很乐意交流。", "button_text": "发送邮件", "button_url": f"mailto:{email}" if email else "#"}
-            },
-            {"id": _get_uuid(), "type": "footer", "visible": True, "style": {"layout":"center", "variant":"minimal"}, "content": {"text": "© 2026 Personal Site"}}
-        ],
-        "template_id": "professional"
-    }
-
 
 def _convert_resume_data(resume_data):
     """将编辑器格式 resumeData 转换为 blocks"""
@@ -429,6 +388,7 @@ def create_personal_site_bp():
 
     # ── AI 生成 ──
     @bp.route("/personal-site/generate", methods=["POST"])
+    @ai_limits
     def generate_site():
         """从提示词 + 可选上传内容生成个人网站数据"""
         prompt = ""
@@ -443,14 +403,9 @@ def create_personal_site_bp():
             pdf_file = request.files.get("pdf")
             if pdf_file:
                 try:
-                    import fitz
-                    pdf_bytes = pdf_file.read()
-                    doc = fitz.open(stream=pdf_bytes, filetype="pdf")
-                    for page in doc:
-                        resume_text += page.get_text()
-                    doc.close()
-                except Exception as e:
-                    print(f"[personal-site] PDF 解析失败: {e}")
+                    resume_text += pdf_text(pdf_file)
+                except ValueError as exc:
+                    return jsonify(success=False, message=str(exc)), 400
             # 头像上传
             avatar_file = request.files.get("avatar")
             if avatar_file:
@@ -491,6 +446,9 @@ def create_personal_site_bp():
         if not prompt and not resume_text:
             return jsonify({"success": False, "message": "请输入提示词或上传简历"}), 400
 
+        if denied := ai_guard():
+            return denied
+
         # 构建 AI prompt
         resume_section = ""
         if resume_text:
@@ -515,24 +473,8 @@ def create_personal_site_bp():
                         b.setdefault("content", {})["avatar"] = avatar_b64
                         break
             return jsonify({"success": True, "data": {"site_data": site_data, "source": "ai"}})
-        except Exception as e:
-            print(f"[personal-site] AI 生成失败: {e}")
-            traceback.print_exc()
-            # 回退方案
-            if resume_text:
-                site_data = _fallback_from_text(resume_text, prompt)
-            else:
-                site_data = _preset_site_data("professional")
-            if avatar_b64:
-                for b in site_data["blocks"]:
-                    if b.get("type") == "hero":
-                        b.setdefault("content", {})["avatar"] = avatar_b64
-                        break
-            return jsonify({
-                "success": True,
-                "data": {"site_data": site_data, "source": "fallback"},
-                "warning": f"AI 生成失败，已使用默认模板: {str(e)[:100]}"
-            })
+        except Exception:
+            return jsonify(success=False, message="AI 生成失败，请检查输入或稍后重试"), 502
 
     # ── 预览（无需登录） ──
     @bp.route("/personal-site/preview", methods=["POST"])
@@ -547,8 +489,8 @@ def create_personal_site_bp():
                 data.get("style"),
             )
             return jsonify({"success": True, "data": {"html": html}})
-        except Exception as e:
-            return jsonify({"success": False, "message": str(e)}), 500
+        except Exception:
+            return jsonify(success=False, message="渲染失败"), 500
 
     # ── 发布 ──
     @bp.route("/personal-site/publish", methods=["POST"])
@@ -718,8 +660,8 @@ def create_personal_site_bp():
             return jsonify({"success": False, "message": "缺少数据"}), 400
         try:
             html = render_personal_site(data["site_data"], data.get("site_config"), data.get("style"))
-        except Exception as e:
-            return jsonify({"success": False, "message": str(e)}), 500
+        except Exception:
+            return jsonify(success=False, message="渲染失败"), 500
 
         name = "personal_site"
         try:

@@ -6,6 +6,7 @@ import json
 import re
 import os
 
+from services.ai_boundary import check_claims
 from services.gemini_client import call_gemini
 from services.privacy_mask import mask_resume_for_ai
 
@@ -24,7 +25,7 @@ def match_jd(resume_text: str, jd_text: str) -> dict:
     if not jd_text or not jd_text.strip():
         raise ValueError("职位描述不能为空")
 
-    # PII 脱敏后再发给 AI（JD 不含隐私，不需脱敏）
+    # PII 脱敏后再发给 AI（发送前统一过滤 JD）
     safe_resume = mask_resume_for_ai(resume_text.strip())
     prompt = JD_PROMPT_TEMPLATE.replace(
         "{resume_text}", safe_resume
@@ -34,6 +35,10 @@ def match_jd(resume_text: str, jd_text: str) -> dict:
 
     raw_response = call_gemini(prompt)
     result = _parse_json(raw_response)
+    if not isinstance(result, dict) or type(result.get("match_score")) not in (int, float) or not 0 <= result["match_score"] <= 100:
+        raise ValueError("invalid score")
+    if result.get("tailored_summary"):
+        check_claims(result["tailored_summary"], resume_text)
     return result
 
 
@@ -64,15 +69,4 @@ def _parse_json(text: str) -> dict:
         except json.JSONDecodeError:
             pass
 
-    # 全部失败，返回兜底
-    return {
-        "match_score": 0,
-        "sub_scores": {},
-        "matched_keywords": [],
-        "missing_keywords": [],
-        "strengths": [],
-        "gaps": ["AI 返回格式异常，请重试"],
-        "suggestions": [],
-        "tailored_summary": "",
-        "raw_response": text
-    }
+    raise ValueError("invalid model response")

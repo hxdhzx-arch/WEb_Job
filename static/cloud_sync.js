@@ -84,7 +84,6 @@ var CloudSync = (function () {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          user_id: _uid,
           resume_id: _currentResumeId,
           title: title,
           resume_data: resumeData,
@@ -121,8 +120,7 @@ var CloudSync = (function () {
     if (!_uid) return;
     try {
       var resp = await fetch(
-        "/api/resumes/load?user_id=" + encodeURIComponent(_uid) +
-        "&resume_id=" + resumeId
+        "/api/resumes/load?resume_id=" + encodeURIComponent(resumeId)
       );
       var d = await resp.json();
       if (d.error) {
@@ -203,7 +201,7 @@ var CloudSync = (function () {
       var resp = await fetch("/api/resumes/delete", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ user_id: _uid, resume_id: resumeId })
+        body: JSON.stringify({ resume_id: resumeId })
       });
       var d = await resp.json();
       if (d.error) { alert(d.error); return; }
@@ -225,7 +223,7 @@ var CloudSync = (function () {
     if (!container) return;
 
     try {
-      var resp = await fetch("/api/resumes/list?user_id=" + encodeURIComponent(_uid));
+      var resp = await fetch("/api/resumes/list");
       var d = await resp.json();
       if (d.error) return;
 

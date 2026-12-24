@@ -6,6 +6,7 @@ import json
 import re
 import os
 
+from services.ai_boundary import check_claims
 from services.gemini_client import call_gemini
 from services.privacy_mask import mask_resume_for_ai
 
@@ -27,6 +28,10 @@ def analyze_resume(resume_text: str) -> dict:
     prompt = RESUME_PROMPT_TEMPLATE.replace("{resume_text}", safe_text)
     raw_response = call_gemini(prompt)
     result = _parse_json(raw_response)
+    if not isinstance(result, dict) or type(result.get("overall_score")) not in (int, float) or not 0 <= result["overall_score"] <= 100:
+        raise ValueError("invalid score")
+    if result.get("rewritten_summary"):
+        check_claims(result["rewritten_summary"], resume_text)
     return result
 
 
@@ -57,13 +62,4 @@ def _parse_json(text: str) -> dict:
         except json.JSONDecodeError:
             pass
 
-    # 全部失败，返回兜底
-    return {
-        "overall_score": 0,
-        "dimensions": [],
-        "highlights": [],
-        "issues": ["AI 返回格式异常，请重试"],
-        "suggestions": [],
-        "rewritten_summary": "",
-        "raw_response": text
-    }
+    raise ValueError("invalid model response")

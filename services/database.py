@@ -3,7 +3,9 @@ database.py — SQLite 算力追踪 + 风控 + 评价 + 云端简历 + 验证码
 """
 import sqlite3, os, threading, time, json
 
-DB_PATH = os.path.join(os.path.dirname(__file__), "..", "data", "resume_ai.db")
+from config import TESTING
+
+DB_PATH = ":memory:" if TESTING else os.path.join(os.path.dirname(__file__), "..", "data", "resume_ai.db")
 _local = threading.local()
 
 INITIAL_CREDITS = 300
@@ -16,7 +18,8 @@ MAX_RESUME_SIZE = 512 * 1024  # 500KB per resume JSON
 
 def _conn():
     if not hasattr(_local, "c") or _local.c is None:
-        os.makedirs(os.path.dirname(DB_PATH), exist_ok=True)
+        if not TESTING:
+            os.makedirs(os.path.dirname(DB_PATH), exist_ok=True)
         _local.c = sqlite3.connect(DB_PATH)
         _local.c.row_factory = sqlite3.Row
         _local.c.execute("PRAGMA journal_mode=WAL")
@@ -130,14 +133,12 @@ def get_credits(uid):
 def consume(uid):
     """消耗算力，返回 (ok, remaining, error)"""
     c = _conn()
-    row = c.execute("SELECT credits_left FROM users WHERE user_id=?", (uid,)).fetchone()
-    if not row: return False, 0, "用户不存在"
-    if row["credits_left"] < COST_PER_AI_CALL:
-        return False, row["credits_left"], "算力不足，请评价获取算力或绑定账号"
-    c.execute("UPDATE users SET credits_left=credits_left-?,total_used=total_used+?,updated_at=? WHERE user_id=?",
-              (COST_PER_AI_CALL, COST_PER_AI_CALL, time.time(), uid))
+    changed = c.execute(
+        "UPDATE users SET credits_left=credits_left-?,total_used=total_used+?,updated_at=? "
+        "WHERE user_id=? AND credits_left>=?",
+        (COST_PER_AI_CALL, COST_PER_AI_CALL, time.time(), uid, COST_PER_AI_CALL))
     c.commit()
-    return True, row["credits_left"] - COST_PER_AI_CALL, None
+    return bool(changed.rowcount), get_credits(uid), None if changed.rowcount else "算力不足"
 
 
 # ═══════════════════════════════════════
@@ -149,7 +150,7 @@ def add_review(uid, feature, rating, content="", is_anonymous=0, display_name="�
     existing = c.execute("SELECT id FROM reviews WHERE user_id=? AND feature=?", (uid, feature)).fetchone()
     if existing: return None, "您已评价过该功能"
     c.execute("INSERT INTO reviews(user_id,feature,rating,content,is_anonymous,display_name,credits_awarded,created_at) VALUES(?,?,?,?,?,?,?,?)",
-              (uid, feature, rating, content, is_anonymous, display_name, REWARD_PER_REVIEW, now))
+              (uid, feature, rating, content, is_anonymous, "匿名用户" if is_anonymous else display_name, REWARD_PER_REVIEW, now))
     c.execute("UPDATE users SET credits_left=credits_left+?,updated_at=? WHERE user_id=?",
               (REWARD_PER_REVIEW, now, uid))
     c.commit()
@@ -157,7 +158,7 @@ def add_review(uid, feature, rating, content="", is_anonymous=0, display_name="�
 
 def get_public_reviews(limit=20):
     rows = _conn().execute(
-        "SELECT rating, content, display_name, feature, created_at FROM reviews WHERE content!='' ORDER BY created_at DESC LIMIT ?",
+        "SELECT rating, content, CASE WHEN is_anonymous THEN '匿名用户' ELSE display_name END AS display_name, feature, created_at FROM reviews WHERE content!='' ORDER BY created_at DESC LIMIT ?",
         (limit,)
     ).fetchall()
     return [dict(r) for r in rows]

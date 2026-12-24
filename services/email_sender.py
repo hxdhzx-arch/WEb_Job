@@ -15,9 +15,7 @@ def send_verify_code(to_email: str, code: str, purpose: str = "bind") -> tuple:
     返回 (success: bool, error_msg: str | None)
     """
     if not SMTP_HOST or not SMTP_USER:
-        print("[邮件] SMTP 未配置，验证码: %s → %s" % (code, to_email))
-        # 开发模式：SMTP 未配置时不报错，打印到控制台
-        return True, None
+        return False, "SMTP 未配置"
 
     subject_map = {
         "bind": "简历 AI — 绑定账号验证码",
@@ -53,16 +51,13 @@ def send_verify_code(to_email: str, code: str, purpose: str = "bind") -> tuple:
                 server.login(SMTP_USER, SMTP_PASS)
                 server.sendmail(SMTP_USER, to_email, msg.as_string())
 
-        print("[邮件] 验证码已发送 → %s" % to_email)
         return True, None
 
     except smtplib.SMTPAuthenticationError:
-        print("[邮件] SMTP 认证失败，请检查 SMTP_USER / SMTP_PASS")
         return False, "邮件服务配置异常，请联系管理员"
     except smtplib.SMTPRecipientsRefused:
         return False, "邮箱地址无效或被拒收"
-    except Exception as e:
-        print("[邮件] 发送失败: %s" % e)
+    except Exception:
         return False, "邮件发送失败，请稍后重试"
 
 

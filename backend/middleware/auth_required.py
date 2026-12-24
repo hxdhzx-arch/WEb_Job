@@ -5,6 +5,7 @@ from functools import wraps
 from flask import jsonify
 from flask_jwt_extended import verify_jwt_in_request, get_jwt_identity, get_jwt
 from backend.models.user import User
+from backend.extensions import db
 from backend.utils.response import error
 
 
@@ -19,7 +20,7 @@ def jwt_required_custom():
                 return error("请先登录", 401)
 
             user_id = get_jwt_identity()
-            user = User.query.get(int(user_id))
+            user = db.session.get(User, int(user_id))
             if not user:
                 return error("用户不存在", 401)
             if not user.is_active:
@@ -42,7 +43,7 @@ def admin_required():
                 return error("请先登录", 401)
 
             user_id = get_jwt_identity()
-            user = User.query.get(int(user_id))
+            user = db.session.get(User, int(user_id))
             if not user:
                 return error("用户不存在", 401)
             if not user.is_active:

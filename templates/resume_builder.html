@@ -5,8 +5,8 @@
 <title>简历生成器 Pro</title>
 <link rel="stylesheet" href="/static/style.css">
 <!-- Web Fonts -->
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500;700&family=Lato:wght@300;400;700&family=Montserrat:wght@300;400;500;600;700&family=Noto+Sans+SC:wght@300;400;500;700;900&family=Merriweather:wght@300;400;700&family=Lora:wght@400;500;600;700&family=Noto+Serif+SC:wght@400;600;700&display=swap">
-<script src="https://openfpcdn.io/fingerprintjs/v4" async></script>
+
+
 
 <!-- Theme Init -->
 <script>
@@ -70,6 +70,8 @@ function toggleTheme() {
     </div>
   </div>
 
+{% include 'ai_notice.html' %}
+  <button type="button" class="toolbar-btn" onclick="loadDemo()">载入虚构示例</button>
   <!-- Mode Toggle -->
   <div class="mode-toggle-wrapper">
     <span class="mode-label" id="mode-label-rec">推荐模式</span>
@@ -83,7 +85,7 @@ function toggleTheme() {
     <div class="upload-text">拖拽旧简历 PDF 到这里，AI 自动解析填充</div>
     <label class="upload-btn-inline">或者点此选择文件<input type="file" accept=".pdf" style="display:none" onchange="handlePdfSelect(this)"></label>
     <div id="upload-status" class="upload-status"></div>
-    <div class="trust-badge"><span class="trust-badge-icon">🔒</span><div class="trust-badge-text"><strong>隐私防火墙保护</strong>：您的简历仅用于本次 AI 分析，个人联系方式在发送给 AI 前已自动脱敏，文件分析后立即销毁。</div></div>
+    <div class="trust-badge"><span class="trust-badge-icon">🔒</span><div class="trust-badge-text"><strong>请先移除个人敏感信息。</strong> 规则遮盖可能遗漏姓名、单位和联系方式。</div></div>
   </div>
 
   <!-- Template Picker -->
@@ -147,7 +149,7 @@ function toggleTheme() {
   <div id="quick-bar" class="editor-toolbar">
     <div class="toolbar-group"><label>字体</label><select id="ctrl-font-quick" onchange="quickFont(this.value)"></select></div>
     <div class="toolbar-group"><label>字号</label><input type="range" id="ctrl-size-quick" min="10" max="24" value="13" step="0.5" oninput="quickSize(this.value)"><span class="toolbar-val" id="qsize-val">13</span></div>
-    <div class="toolbar-group"><button class="btn-ai-expand" onclick="aiOptimalLayout()" style="padding:5px 12px">✨ AI 最优排版</button></div>
+    <div class="toolbar-group"><button class="btn-ai-expand" onclick="aiOptimalLayout()" style="padding:5px 12px">自动排版</button></div>
     <div class="toolbar-group" style="gap:8px">
       <button class="btn btn-primary" style="padding:7px 18px;font-size:.8rem;border-radius:8px" onclick="printResume()">导出 PDF</button>
       <button class="btn btn-primary" style="padding:7px 18px;font-size:.8rem;border-radius:8px;background:#10B981;border-color:#10B981" onclick="exportWord()">导出 Word</button>

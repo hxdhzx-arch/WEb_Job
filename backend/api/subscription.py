@@ -19,10 +19,9 @@ def create_blueprint():
     def create_subscription(**kwargs):
         current_user = kwargs["current_user"]
         
-        # 安全修复：禁止通过 API 直接伪造订阅状态
-        import os
-        if os.getenv("FLASK_ENV") == "production":
-            return error("生产环境安全限制：禁止越过真实支付闭环直接强制激活订阅。请回到原页面进行支付。")
+        from flask import current_app
+        if not current_app.testing:
+            return error("请通过支付流程订阅", 403)
 
         data = request.get_json()
         if not data:
@@ -79,10 +78,8 @@ def create_blueprint():
         if sub.status == "active" and sub.auto_renew:
             return error("订阅已处于激活状态")
         now = datetime.now(timezone.utc)
-        if sub.is_expired:
-            period_end = now + timedelta(days=30 if sub.billing_cycle == "monthly" else 365)
-            sub.current_period_start = now
-            sub.current_period_end = period_end
+        if sub.is_expired or sub.status != "active":
+            return error("请通过支付流程续订", 403)
         sub.status = "active"
         sub.auto_renew = True
         sub.cancelled_at = None

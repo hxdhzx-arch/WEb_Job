@@ -6,7 +6,7 @@
 <title>简历诊断 — 简历 AI</title>
 <meta name="description" content="AI 驱动的简历诊断工具，从 5 个维度全面评估你的简历质量">
 <link rel="stylesheet" href="/static/style.css">
-<script src="https://openfpcdn.io/fingerprintjs/v4" async></script>
+
 <script>
 (function(){
   var theme = localStorage.getItem("saas_theme");
@@ -55,7 +55,7 @@ function toggleTheme() {
 <div class="container">
   <!-- Header -->
   <div class="page-header">
-    <h1>简历诊断</h1>
+    <h1>简历诊断</h1>{% include 'ai_notice.html' %}
     <p>粘贴简历或填写模板，AI 从 5 个维度全面评估</p>
   </div>
 
@@ -113,7 +113,7 @@ function toggleTheme() {
   <div class="trust-badge">
     <span class="trust-badge-icon">🔒</span>
     <div class="trust-badge-text">
-      <strong>隐私防火墙</strong>：您的手机号、邮箱等个人信息在发送给第三方 AI 模型前已自动脱敏替换。未绑定账号时，分析文本不做持久化存储。详见<a href="/privacy" target="_blank">隐私政策</a>。
+      <strong>请先移除个人敏感信息。</strong> 规则遮盖可能遗漏姓名、单位和联系方式。
     </div>
   </div>
 

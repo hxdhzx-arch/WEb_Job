@@ -54,8 +54,8 @@ def create_web_resume_bp():
         try:
             html = render_resume(resume_data, web_config, template)
             return jsonify({"success": True, "data": {"html": html}})
-        except Exception as e:
-            return jsonify({"success": False, "message": f"渲染失败: {str(e)}"}), 500
+        except Exception:
+            return jsonify(success=False, message="渲染失败"), 500
 
     # ── 发布 ──
     @bp.route("/resume/publish", methods=["POST"])
@@ -251,8 +251,8 @@ def create_web_resume_bp():
 
         try:
             html = render_resume(resume_data, web_config, template)
-        except Exception as e:
-            return jsonify({"success": False, "message": f"渲染失败: {str(e)}"}), 500
+        except Exception:
+            return jsonify(success=False, message="渲染失败"), 500
 
         name = "resume"
         try:

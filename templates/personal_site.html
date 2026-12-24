@@ -80,6 +80,7 @@
         <strong style="font-size:.8rem">上传头像（可选）</strong>
         <img id="avatar-preview" style="display:none;max-height:72px;margin:8px auto 0;border-radius:8px;">
       </div>
+{% include 'ai_notice.html' %}
       <button class="c-btn c-btn-primary w-full" id="btn-generate" onclick="doGenerate()">生成网站方案</button>
     </div>
     <div class="ps-tab-content" id="tab-1">
@@ -294,14 +295,14 @@ async function doGenerate(){
   try{
     const fd=new FormData();
     fd.append("prompt",prompt);
-    fd.append("preset_id",EditorState.template_id);
+
     if(EditorState.files.pdf) fd.append("pdf",EditorState.files.pdf);
     if(EditorState.files.avatar_b64){ const blob=await (await fetch(EditorState.files.avatar_b64)).blob(); fd.append("avatar",blob,"avatar.jpg"); }
-    const r=await fetch("/api/v1/personal-site/generate",{method:"POST",headers:{...(TOKEN?{"Authorization":"Bearer "+TOKEN}:{})},body:fd});
+    const r=await aiFetch("/api/v1/personal-site/generate",{method:"POST",headers:{...(TOKEN?{"Authorization":"Bearer "+TOKEN}:{})},body:fd});
     const d=await r.json();
-    if(d.success && d.data && d.data.site_data){ applyPresetData(d.data.site_data,true); toast("方案已生成"); }
+    if(d.success && d.data && d.data.site_data){ if(confirm("请逐项核对草稿。载入编辑器？\n"+JSON.stringify(d.data.site_data.blocks,null,2))) applyPresetData(d.data.site_data,true); }
     else toast(d.message||"生成失败","error");
-  }catch(e){ toast("生成失败","error"); }
+  }catch(e){ toast(e.message,"error"); }
   finally{ btn.disabled=false; btn.textContent="生成网站方案"; }
 }
 

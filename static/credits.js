@@ -2,22 +2,17 @@
    credits.js — AI 算力系统 + 验证码绑定 + 验证码登录 + 云端同步
    ══════════════════════════════════════ */
 var PowerSystem=(function(){
-var _uid="",_did="",_credits=0,_bound=false,_inited=false,_hasUsed=false;
+var _uid="",_credits=0,_bound=false,_inited=false,_hasUsed=false;
 var _bindTarget=""; // 临时存储待绑定的邮箱/手机号
 
-function uuid(){return"xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g,function(c){var r=Math.random()*16|0;return(c==="x"?r:r&0x3|0x8).toString(16);});}
-
 async function init(){
-  if(_inited)return;
-  _uid=localStorage.getItem("rai_uid");
-  if(!_uid){_uid=uuid();localStorage.setItem("rai_uid",_uid);}
-  try{var fp=await FingerprintJS.load();var r=await fp.get();_did=r.visitorId;}
-  catch(e){_did="fb_"+navigator.userAgent.length+"_"+screen.width+"x"+screen.height;}
+  if(_inited || !document.querySelector('[data-ai-enabled="yes"]'))return;
   try{
     var resp=await fetch("/api/credits/init",{method:"POST",headers:{"Content-Type":"application/json"},
-      body:JSON.stringify({user_id:_uid,device_hash:_did})});
+      body:JSON.stringify({})});
     var d=await resp.json();
     if(d.error&&d.need_bind){showBind(d.error);return;}
+    _uid=d.user_id;
     _credits=d.credits||0;_bound=d.bound||false;_inited=true;_updateBadge();
     // 初始化云端同步模块
     if(typeof CloudSync!=="undefined")CloudSync.init(_uid,_bound);
@@ -30,21 +25,10 @@ function _updateBadge(){
   var b=document.getElementById("power-badge");if(b)b.style.display="flex";
 }
 
-async function requirePower(){
-  if(_credits>=100){
-    var resp=await fetch("/api/credits/consume",{method:"POST",headers:{"Content-Type":"application/json"},
-      body:JSON.stringify({user_id:_uid})});
-    var d=await resp.json();
-    if(d.error){
-      if(d.need_bind)showBind(d.error);
-      else if(d.credits<=0)showReview();
-      return false;
-    }
-    _credits=d.credits;_hasUsed=true;_updateBadge();return true;
-  }
-  if(_credits<=0&&!_hasUsed)showBind("算力不足");
-  else showReview();
-  return false;
+function updateCredits(remaining){
+  _credits=Number(remaining);
+  _hasUsed=true;
+  _updateBadge();
 }
 
 // ── Review Modal ──
@@ -217,7 +201,7 @@ function promptReview(feat){
 }
 
 return{
-  init:init,requirePower:requirePower,
+  init:init,updateCredits:updateCredits,
   showReview:showReview,closeReview:closeReview,
   pickStar:pickStar,submitReview:submitReview,
   showBind:showBind,closeBind:closeBind,

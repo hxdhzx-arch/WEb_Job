@@ -9,3 +9,7 @@ data/*.db-wal
 migrations/
 *.pyc
 instance/
+.pytest_cache/
+.env.*
+!.env.example
+data/*.db-journal
