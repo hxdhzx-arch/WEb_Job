@@ -4,7 +4,7 @@ Build a Chinese-language résumé in a browser, switch between 14 layouts and do
 
 [中文使用说明](docs/zh-CN.md) · [Acceptance report](docs/acceptance.md) · [Contributing](CONTRIBUTING.md) · [Changelog](CHANGELOG.md)
 
-**Review status.** These instructions describe the local `maintenance/local-first` candidate. Public `main` at `0bf2af3` predates these fixes. No release or formal license file accompanies this candidate. Keep the development server on your computer.
+**Local use.** Keep the development server on your computer. Review the [privacy limits](#optional-services-and-privacy) before entering personal data.
 
 ![The editor showing the fictional applicant 林星舟, a selected template and a live preview](docs/builder.png)
 
@@ -12,19 +12,11 @@ Build a Chinese-language résumé in a browser, switch between 14 layouts and do
 
 Use Python 3.12 with `venv` and pip. The launcher uses Bash. The first install requires package downloads or a populated package cache.
 
-The public source is available with the following commands. During review, apply the complete patch supplied separately to the indicated base. **Skip this block if you already have the candidate checkout.**
+Clone the repository and run the launcher. It creates `.venv`, installs runtime dependencies and starts Flask. No `.env` file is required.
 
 ```bash
 git clone https://github.com/hxdhzx-arch/WEb_Job.git
 cd WEb_Job
-git switch -c review-local 0bf2af3280d31b1bb867040c3ef0562c04dbae74
-git apply --check ../WEb_Job-full.diff
-git apply ../WEb_Job-full.diff
-```
-
-From the candidate root, run the launcher. It creates `.venv`, installs runtime dependencies and starts Flask. No `.env` file is required.
-
-```bash
 PYTHON=python3.12 ./run.sh
 ```
 
@@ -108,6 +100,6 @@ The tests use isolated databases, synthetic files and mocked providers. [CI](.gi
 2. Add multilingual PDF fixtures, isolate document parsing, improve draft validation and check print layouts on long résumés.
 3. Plan migration of legacy identities, shared spending controls and a retention policy. Verify sandbox services separately before evaluating public hosting.
 
-### License status
+## License
 
-The previous README mentioned MIT. The repository has no formal `LICENSE` file. Copyright ownership, third-party materials and redistribution permissions remain under review. This candidate adds no license grant.
+Original project code and assets are licensed under the [MIT License](LICENSE). Copyright © 2026 hxdhzx-arch. Third-party code, dependencies, fonts and other materials retain their respective licenses.

@@ -2,25 +2,15 @@
 
 [英文首页](../README.md) · [完整验收记录](acceptance.md) · [贡献指南](../CONTRIBUTING.md)
 
-这是本地审核版。无需注册、密钥或付款即可编辑简历、切换模板、导出 Word 和试算薪资。默认只监听本机。当前没有正式 LICENSE，授权范围待核实。
+无需注册、密钥或付款即可编辑简历、切换模板、导出 Word 和试算薪资。默认只监听本机。项目自有代码和资产按 [MIT 许可](../LICENSE) 分发，版权归 2026 hxdhzx-arch 所有。第三方代码、依赖、字体及其他材料保留各自许可。
 
 ## 从零运行
 
-准备 Python 3.12、pip 和 Bash。首次安装需要下载依赖或使用本机缓存。已有审核版目录时，直接进入该目录，跳到启动命令。
-
-如果从公开仓库复现，请先把审核包里的 `WEb_Job-full.diff` 放在准备克隆的目录旁。基准版本不含本轮修复，远端没有本地审核分支。
+准备 Python 3.12、pip 和 Bash。首次安装需要下载依赖或使用本机缓存。已克隆仓库时，在项目根目录执行最后一行即可。
 
 ```bash
 git clone https://github.com/hxdhzx-arch/WEb_Job.git
 cd WEb_Job
-git switch -c review-local 0bf2af3280d31b1bb867040c3ef0562c04dbae74
-git apply --check ../WEb_Job-full.diff
-git apply ../WEb_Job-full.diff
-```
-
-在项目根目录启动。
-
-```bash
 PYTHON=python3.12 ./run.sh
 ```
 
@@ -68,7 +58,7 @@ PYTHON=python3.12 ./run.sh
 
 | 现象 | 排查方式 |
 | --- | --- |
-| 无法启动或提示找不到 stripe | 确认在审核版根目录运行。用 `.venv/bin/python -m pip check` 核对环境。已有旧版虚拟环境时建议另建干净目录 |
+| 无法启动或提示找不到 stripe | 确认在项目根目录运行。用 `.venv/bin/python -m pip check` 核对环境。已有旧版虚拟环境时建议另建干净目录 |
 | 400 或 413 | 检查输入、文件内容和大小。整个请求上限 5 MiB，包含上传封装。PDF 最多 10 页、提取文本不超过 30,000 字符。加密、损坏、文字过少或扫描件会被拒绝 |
 | 401 或 403 | 检查对应账号体系、会话、AI 传输确认及算力余额 |
 | 429 | 等待限流窗口重置。避免重复提交 |

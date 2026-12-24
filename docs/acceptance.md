@@ -1,6 +1,6 @@
 # 本地验收报告 · 2026-12-24
 
-**最终结果为 57 项通过、0 项失败、0 项跳过。** 另行执行的 Chrome 测试通过。验收对象为本地 `maintenance/local-first` 分支的应用提交 `04579a469f2de9934059043712b7e14f3b224efd`，其后仅补充文档。基准为 `0bf2af3280d31b1bb867040c3ef0562c04dbae74`。
+**最终结果为 57 项通过、0 项失败、0 项跳过。** 另行执行的 Chrome 测试通过。验收对象为本地 `maintenance/local-first` 分支的应用提交 `04579a469f2de9934059043712b7e14f3b224efd`，下列结果仅代表当时的本地环境。基准为 `0bf2af3280d31b1bb867040c3ef0562c04dbae74`。
 
 | 检查 | 观察到的结果 |
 | --- | --- |
@@ -16,11 +16,12 @@
 
 ## 复现
 
-从已取得审核提交的本地仓库根目录执行。`../web-job-acceptance` 应为不存在的新目录。也可以按[中文指南](zh-CN.md)把审核补丁应用到干净的基准仓库，再从启动命令开始。使用没有服务凭证或数据库连接变量的终端。
+以下命令在新目录复现当时的应用提交。使用没有服务凭证或数据库连接变量的终端。要运行最新版，可按[中文指南](zh-CN.md)操作。
 
 ```bash
-git clone --no-local --single-branch --branch maintenance/local-first . ../web-job-acceptance
-cd ../web-job-acceptance
+git clone https://github.com/hxdhzx-arch/WEb_Job.git web-job-acceptance
+cd web-job-acceptance
+git switch --detach 04579a469f2de9934059043712b7e14f3b224efd
 PYTHON=python3.12 PORT=51874 PIP_CONSTRAINT="$PWD/constraints-py312.txt" ./run.sh
 ```
 
@@ -50,7 +51,7 @@ ls -l "$tools_dir/output"
 - 最初安装 PyMuPDF 时下载多次中断。活动代码的两个 PDF 入口已切换至 pypdf。已测试程序生成的文本、空白、加密、损坏、超页数与超大小样本，未证实所有旧文档的兼容性。
 - 第一轮为 42 项通过、2 项失败。条款模板的 `now` 标签不被 Jinja 支持，已去除。冷启动断言误拦截限流库的内部计时器，已改为专门禁止应用计划任务和网络连接。修复后 44 项通过，随后扩充到 57 项。
 
-## 尚未验证
+## 本次本地验收未覆盖的范围
 
 - GitHub Actions 远端执行、Linux 和 Windows 环境、真实邮件、支付沙箱或真实收款、Gemini 模型可用性与结果质量。
 - 模板跨设备显示、长文分页、真实 Word 客户端渲染、扫描件 OCR、广泛 PDF 样本兼容性。模板测试检查指定文字存在，DOCX 测试检查可读性和字段。
