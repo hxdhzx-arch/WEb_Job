@@ -2,7 +2,9 @@
 api/auth.py — 认证模块
 注册、登录、登录锁定、刷新会话、退出、找回密码、邮箱验证
 """
+import hmac
 import uuid as _uuid
+from services.verify import code_tag, generate_code
 from datetime import datetime, timezone, timedelta
 from flask import Blueprint, request
 from flask_jwt_extended import (
@@ -144,7 +146,7 @@ def create_blueprint():
         
         if not vc:
             return error("验证码不存在或已过期")
-        if datetime.now(timezone.utc) > vc.expires_at:
+        if datetime.now(timezone.utc) > vc.expires_at.replace(tzinfo=timezone.utc):
             vc.used = True
             db.session.commit()
             return error("验证码已过期")
@@ -152,18 +154,19 @@ def create_blueprint():
             vc.used = True
             db.session.commit()
             return error("错误次数过多，验证码已作废")
-        if vc.code != code:
+        if not hmac.compare_digest(vc.code, code_tag(vc.target, vc.purpose, code)):
             vc.attempts += 1
             db.session.commit()
             remaining = 5 - vc.attempts
             return error(f"验证码错误，还可尝试 {remaining} 次")
             
-        vc.used = True
+        if not VerifyCode.query.filter_by(id=vc.id, used=False).update({"used": True}):
+            return error("验证码已失效")
         user = User.query.filter((User.email == target) | (User.phone == target)).first()
         if not user:
             return error("账号不存在，请先注册")
             
-        if user.is_locked():
+        if not user.is_active or user.is_locked():
             return error("账号已被临时锁定，请稍后再试", 403)
             
         user.reset_failed_attempts()
@@ -302,7 +305,7 @@ def create_blueprint():
             
         # 1. 中断所有计费周期的续签
         sub = current_user.get_active_subscription()
-        if sub: sub.cancel_at_period_end = True
+        if sub: sub.auto_renew = False
             
         # 2. 软删除/混淆隔离核心私密信息
         deleted_stamp = str(int(datetime.now(timezone.utc).timestamp()))
@@ -314,11 +317,13 @@ def create_blueprint():
         TokenBlocklist.revoke_token(get_jwt()["jti"], "access", current_user.id)
         
         db.session.commit()
-        return success(message="您的账号已被永久注销，有关您的个人识别数据已粉碎并解除关联。感谢您的使用。")
+        return success(message="账号已停用。服务器仍可能保留项目、账单及历史记录。")
 
     @bp.route("/forgot-password", methods=["POST"])
     @limiter.limit("5 per hour")
     def forgot_password():
+        if not config.SMTP_HOST or not config.SMTP_USER:
+            return error("SMTP 未配置", 503)
         data = request.get_json()
         email = (data.get("email") or "").strip().lower() if data else ""
         if not validate_email(email):
@@ -327,16 +332,18 @@ def create_blueprint():
         if not user:
             return success(message="如果该邮箱已注册，您将收到重置密码的验证码")
             
-        import random
-        code = ''.join([str(random.randint(0, 9)) for _ in range(6)])
+        code = generate_code()
         now = datetime.now(timezone.utc)
         
         VerifyCode.query.filter_by(target=email, purpose="reset_password", used=False).update({"used": True})
-        vc = VerifyCode(target=email, code=code, purpose="reset_password",
+        vc = VerifyCode(target=email, code=code_tag(email, "reset_password", code), purpose="reset_password",
                         created_at=now, expires_at=now + timedelta(minutes=10))
         db.session.add(vc)
-        db.session.commit()
-        send_email_code(email, code, purpose="login")
+        sent, _ = send_email_code(email, code, purpose="login")
+        if not sent:
+            db.session.rollback()
+        else:
+            db.session.commit()
         return success(message="如果该邮箱已注册，您将收到重置密码的验证码")
 
     @bp.route("/reset-password", methods=["POST"])
@@ -358,10 +365,15 @@ def create_blueprint():
             target=email, purpose="reset_password", used=False
         ).order_by(VerifyCode.created_at.desc()).first()
         
-        if not vc or datetime.now(timezone.utc) > vc.expires_at or vc.code != code:
+        if not vc or vc.attempts >= 5 or datetime.now(timezone.utc) > vc.expires_at.replace(tzinfo=timezone.utc):
+            return error("验证码无效或已过期")
+        if not hmac.compare_digest(vc.code, code_tag(vc.target, vc.purpose, code)):
+            vc.attempts += 1
+            db.session.commit()
             return error("验证码无效或已过期")
             
-        vc.used = True
+        if not VerifyCode.query.filter_by(id=vc.id, used=False).update({"used": True}):
+            return error("验证码已失效")
         user = User.query.filter_by(email=email).first()
         if not user:
             return error("用户不存在")
@@ -382,26 +394,31 @@ def create_blueprint():
     @jwt_required_custom()
     @limiter.limit("5 per hour")
     def send_verify_email(**kwargs):
+        if not config.SMTP_HOST or not config.SMTP_USER:
+            return error("SMTP 未配置", 503)
         current_user = kwargs["current_user"]
         if not current_user.email:
             return error("请先绑定邮箱")
         if current_user.email_verified:
             return error("邮箱已验证")
             
-        import random
-        code = ''.join([str(random.randint(0, 9)) for _ in range(6)])
+        code = generate_code()
         now = datetime.now(timezone.utc)
         VerifyCode.query.filter_by(target=current_user.email, purpose="verify_email", used=False).update({"used": True})
         
-        vc = VerifyCode(target=current_user.email, code=code, purpose="verify_email",
+        vc = VerifyCode(target=current_user.email, code=code_tag(current_user.email, "verify_email", code), purpose="verify_email",
                         created_at=now, expires_at=now + timedelta(minutes=10))
         db.session.add(vc)
+        sent, _ = send_email_code(current_user.email, code, purpose="bind")
+        if not sent:
+            db.session.rollback()
+            return error("邮件发送失败", 503)
         db.session.commit()
-        send_email_code(current_user.email, code, purpose="bind")
         return success(message="验证邮件已发送")
 
     @bp.route("/verify-email/confirm", methods=["POST"])
     @jwt_required_custom()
+    @limiter.limit("10 per hour")
     def confirm_verify_email(**kwargs):
         current_user = kwargs["current_user"]
         data = request.get_json()
@@ -413,10 +430,15 @@ def create_blueprint():
             target=current_user.email, purpose="verify_email", used=False
         ).order_by(VerifyCode.created_at.desc()).first()
         
-        if not vc or datetime.now(timezone.utc) > vc.expires_at or vc.code != code:
+        if not vc or vc.attempts >= 5 or datetime.now(timezone.utc) > vc.expires_at.replace(tzinfo=timezone.utc):
+            return error("验证码无效或已过期")
+        if not hmac.compare_digest(vc.code, code_tag(vc.target, vc.purpose, code)):
+            vc.attempts += 1
+            db.session.commit()
             return error("验证码无效或已过期")
             
-        vc.used = True
+        if not VerifyCode.query.filter_by(id=vc.id, used=False).update({"used": True}):
+            return error("验证码已失效")
         current_user.email_verified = True
         current_user.updated_at = datetime.now(timezone.utc)
         db.session.commit()

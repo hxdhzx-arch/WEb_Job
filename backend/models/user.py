@@ -62,7 +62,7 @@ class User(db.Model):
         return check_password_hash(self.password_hash, password)
 
     def is_locked(self) -> bool:
-        if self.locked_until and self.locked_until > datetime.now(timezone.utc):
+        if self.locked_until and self.locked_until.replace(tzinfo=timezone.utc) > datetime.now(timezone.utc):
             return True
         return False
         
@@ -83,7 +83,7 @@ class User(db.Model):
     def is_trial_active(self) -> bool:
         if not self.trial_ends_at:
             return False
-        return datetime.now(timezone.utc) < self.trial_ends_at
+        return datetime.now(timezone.utc) < self.trial_ends_at.replace(tzinfo=timezone.utc)
 
     def start_trial(self, days: int = 7):
         self.trial_ends_at = datetime.now(timezone.utc) + timedelta(days=days)

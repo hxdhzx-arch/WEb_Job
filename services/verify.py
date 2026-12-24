@@ -1,7 +1,10 @@
 """
 verify.py — 验证码生成、校验、限流引擎
 """
-import random
+import base64
+import hmac
+import secrets
+from config import JWT_SECRET_KEY
 import time
 import re
 
@@ -23,7 +26,7 @@ def validate_target(target: str) -> tuple:
     校验目标格式，返回 (target_type, cleaned, error)
     target_type: 'email' | 'phone'
     """
-    if not target or not target.strip():
+    if not isinstance(target, str) or not target.strip():
         return None, None, "请输入邮箱或手机号"
 
     cleaned = target.strip().lower()
@@ -39,9 +42,16 @@ def validate_target(target: str) -> tuple:
     return None, None, "邮箱或手机号格式不正确"
 
 
+def code_tag(target, purpose, code):
+    # Both existing schemas accept 10 characters. Scope the keyed tag to one purpose and address.
+    message = f"verification:{target}:{purpose}:{code}".encode()
+    digest = hmac.digest(JWT_SECRET_KEY.encode(), message, "sha256")
+    return base64.urlsafe_b64encode(digest).decode()[:10]
+
+
 def generate_code() -> str:
     """生成 6 位数字验证码"""
-    return ''.join([str(random.randint(0, 9)) for _ in range(CODE_LENGTH)])
+    return ''.join([str(secrets.randbelow(10)) for _ in range(CODE_LENGTH)])
 
 
 def can_send(db_conn, target: str, purpose: str = "bind") -> tuple:
@@ -97,7 +107,7 @@ def create_code(db_conn, target: str, purpose: str = "bind") -> str:
     db_conn.execute(
         "INSERT INTO verify_codes(target, code, purpose, attempts, created_at, expires_at, used) "
         "VALUES(?, ?, ?, 0, ?, ?, 0)",
-        (target, code, purpose, now, now + CODE_TTL)
+        (target, code_tag(target, purpose, code), purpose, now, now + CODE_TTL)
     )
     db_conn.commit()
     return code
@@ -108,7 +118,7 @@ def verify_code(db_conn, target: str, code: str, purpose: str = "bind") -> tuple
     校验验证码
     返回 (valid: bool, error_msg: str | None)
     """
-    if not code or len(code) != CODE_LENGTH:
+    if not isinstance(code, str) or len(code) != CODE_LENGTH:
         return False, "请输入 %d 位验证码" % CODE_LENGTH
 
     now = time.time()
@@ -137,7 +147,7 @@ def verify_code(db_conn, target: str, code: str, purpose: str = "bind") -> tuple
         return False, "错误次数过多，验证码已失效，请重新获取"
 
     # 验证码不匹配
-    if row["code"] != code.strip():
+    if not hmac.compare_digest(row["code"], code_tag(target, purpose, code.strip())):
         c.execute(
             "UPDATE verify_codes SET attempts=attempts+1 WHERE id=?",
             (row["id"],)
@@ -149,8 +159,11 @@ def verify_code(db_conn, target: str, code: str, purpose: str = "bind") -> tuple
         return False, "验证码错误，还可尝试 %d 次" % remaining
 
     # 验证通过 → 标记已用
-    c.execute("UPDATE verify_codes SET used=1 WHERE id=?", (row["id"],))
+    changed = c.execute("UPDATE verify_codes SET used=1 WHERE id=? AND used=0 AND attempts<?",
+                        (row["id"], MAX_ATTEMPTS))
     c.commit()
+    if not changed.rowcount:
+        return False, "验证码已失效"
     return True, None
 
 

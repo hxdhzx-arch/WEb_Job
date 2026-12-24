@@ -25,6 +25,8 @@ def create_blueprint():
     @jwt_required_custom()
     def create_stripe_checkout(**kwargs):
         current_user = kwargs["current_user"]
+        if not config.STRIPE_SECRET_KEY or not config.STRIPE_WEBHOOK_SECRET:
+            return error("支付未配置", 503)
         data = request.get_json()
         if not data:
             return error("请提供订单信息")
@@ -68,7 +70,7 @@ def create_blueprint():
         # 2. 调用 Stripe Checkout 创建支付会话
         try:
             unit_amount = int(final_price * 100) # Stripe 需要最小货币单位 (e.g. 分/美分)
-            domain_url = request.headers.get("Origin") or "http://localhost:5000"
+            domain_url = config.ALLOWED_ORIGINS.split(",")[0].strip() or "http://localhost:5000"
             
             checkout_session = stripe.checkout.Session.create(
                 payment_method_types=['card', 'alipay', 'wechat_pay'],
@@ -96,19 +98,21 @@ def create_blueprint():
             })
         except Exception as e:
             db.session.rollback()
-            return error(f"Stripe 接口异常: {str(e)}")
+            return error("Stripe 服务异常", 502)
 
     @bp.route("/webhook/stripe", methods=["POST"])
     def stripe_webhook():
         payload = request.get_data(as_text=True)
         sig_header = request.headers.get("Stripe-Signature", "")
         webhook_secret = config.STRIPE_WEBHOOK_SECRET
+        if not webhook_secret:
+            return error("支付未配置", 503)
         
         try:
             event = stripe.Webhook.construct_event(payload, sig_header, webhook_secret)
         except ValueError:
             return "Invalid payload", 400
-        except stripe.error.SignatureVerificationError:
+        except stripe.SignatureVerificationError:
             return "Invalid signature", 400
 
         # 处理结算完成事件
@@ -121,6 +125,11 @@ def create_blueprint():
                 # 状态机：幂等拦截，防止重复回调产生重复记账和重复订阅
                 order = Order.query.filter_by(order_no=order_no).first()
                 if order and order.status == "pending":
+                    if (session.get("payment_status") != "paid"
+                            or session.get("amount_total") != round(float(order.amount) * 100)
+                            or session.get("currency") != order.currency.lower()
+                            or session.get("client_reference_id") != str(order.user_id)):
+                        return error("付款信息不匹配", 400)
                     now = datetime.now(timezone.utc)
                     order.status = "paid"
                     order.paid_at = now
@@ -133,7 +142,7 @@ def create_blueprint():
                         amount=order.amount, 
                         currency=order.currency,
                         status="success",
-                        raw_response=_json.dumps(session)
+                        raw_response=_json.dumps({"event": event["id"]})
                     )
                     db.session.add(payment)
                     
@@ -167,11 +176,9 @@ def create_blueprint():
     @jwt_required_custom()
     def simulate_payment(**kwargs):
         current_user = kwargs["current_user"]
-        # 安全拦截：生产环境拒绝模拟支付
-        import os
-        if os.getenv("FLASK_ENV") == "production":
-            return error("生产安全拦截：此环境禁止使用 simulate-pay 兜底支付")
-            
+        if not config.TESTING:
+            return error("仅限自动化测试", 403)
+
         data = request.get_json()
         order_no = data.get("order_no") if data else None
         if not order_no:

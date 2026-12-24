@@ -51,7 +51,7 @@ function toggleTheme() {
 
 <!-- Hero -->
 <section class="ct-hero">
-  <h1>职场工具箱</h1>
+  <h1>职场工具箱</h1>{% include 'ai_notice.html' %}
   <p>为你提供实用的职场小工具，解决薪资计算、Offer 选择等常见痛点，助你轻松应对求职决策。</p>
 </section>
 
@@ -194,14 +194,14 @@ function compareOffers(){
   btn.innerText="AI 分析中...";
   res.style.display="none";
   var prompt=offers.join("\n")+"\n\n请作为资深职场导师，对上述 Offer 进行客观的量化性价比分析（考虑时薪、通勤折损等），指出每个Offer的优劣，并最终给出明确的选择建议。字数不超过 400 字。";
-  fetch("/api/career-advisor",{
+  aiFetch("/api/career-advisor",{
     method:"POST",
     headers:{"Content-Type":"application/json"},
     body:JSON.stringify({user_query:prompt,type:"offer_compare"})
   })
   .then(function(resp){return resp.json();})
   .then(function(data){
-    var raw = data.analysis || "AI服务忙，请重试";
+    var raw = data.error || data.analysis || "AI服务忙，请重试";
     text.textContent = raw;
     res.style.display="block";
   })

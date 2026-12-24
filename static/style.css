@@ -514,7 +514,11 @@ body.resume-builder .editor-toolbar{
   gap: 10px;
   align-items:center;
 }
-body.resume-builder .toolbar-group{ display:flex; align-items:center; gap: 8px; }
+body.resume-builder .toolbar-group{ display:flex; align-items:center; gap: 8px; flex-wrap:wrap; }
+body.resume-builder .toolbar-group > *{ white-space:nowrap; }
+body.resume-builder .editor-left > [data-ai-enabled]{ padding: 0 16px; }
+body.resume-builder .editor-left > .toolbar-btn{ margin-left: 16px; }
+body.resume-builder .a4-paper{ padding: 42px; }
 body.resume-builder .toolbar-group label{ font-size: .72rem; color: var(--text-secondary); font-weight: 700; }
 body.resume-builder .toolbar-group select{ padding: 7px 10px; border-radius: 999px; }
 body.resume-builder .toolbar-group input[type="range"]{ width: 120px; }

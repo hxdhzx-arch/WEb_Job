@@ -271,8 +271,8 @@ window.addEventListener('DOMContentLoaded', function() {
 
 <section class="hero" id="hero">
   <div class="hero-eyebrow">AI-Powered Architecture</div>
-  <h1 class="c-h1 hero-headline">智能配置与云端架构。</h1>
-  <p class="c-p hero-sub">一站式的职业履历管理与独立建站部署协议。没有复杂配置，纯粹的结构化输出。</p>
+  <h1 class="c-h1 hero-headline">写好你的简历。</h1>
+  <p class="c-p hero-sub">手动编辑、预览模板并导出 Word。{% if config.AI_ENABLED %}诊断与匹配需确认发送至 Google Gemini。{% else %}当前 AI 未配置。{% endif %}</p>
   <div class="hero-actions">
     <a href="/personal-site" class="c-btn c-btn-primary cta-primary" id="cta-main">进入引擎</a>
     <a href="/builder" class="c-btn c-btn-secondary" id="cta-builder">文档编辑器 ></a>
@@ -283,7 +283,7 @@ window.addEventListener('DOMContentLoaded', function() {
   <div class="feat-item" data-reveal>
     <div class="feat-icon">01.</div>
     <div class="feat-title">智能语义分析</div>
-    <div class="feat-desc">依托强大的算法逻辑，提取您的原始 PDF 核心节点进行 ATS 标准化评定与修正。</div>
+    <div class="feat-desc">配置 Gemini 后可对照职位描述查看匹配建议。分数仅供参考。</div>
   </div>
   <div class="feat-item" data-reveal>
     <div class="feat-icon">02.</div>
@@ -305,8 +305,8 @@ window.addEventListener('DOMContentLoaded', function() {
 
 <section class="bottom-cta" data-reveal id="bottom-cta">
   <h2>准备好开始了吗？</h2>
-  <p>无需复杂配置，即刻体验 AI 驱动的职业工具链。</p>
-  <a href="/personal-site" class="c-btn c-btn-primary cta-primary">立即开始 →</a>
+  <p>试试虚构简历，再填写自己的内容。</p>
+  <a href="/builder" class="c-btn c-btn-primary cta-primary">立即开始 →</a>
 </section>
 
 <footer class="home-footer">

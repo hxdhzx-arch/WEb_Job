@@ -1,74 +1,105 @@
-# 简历 AI Pro — 免费智能简历优化工具
+# WEb_Job
 
-基于大语言模型的一站式简历优化平台：AI 诊断 → 智能润色 → 精美生成。
+Build a Chinese-language résumé in a browser, switch between 14 layouts and download an editable Word document. The editor and Word export work without an account or API key. Optional Google Gemini features can review a résumé against a job description.
 
-## ✨ 核心功能
+[中文使用说明](docs/zh-CN.md) · [Acceptance report](docs/acceptance.md) · [Contributing](CONTRIBUTING.md) · [Changelog](CHANGELOG.md)
 
-- **简历诊断** — 5 维度评分 + 逐条改进建议
-- **JD 匹配** — ATS 机筛通过率模拟 + 缺失关键词一键融合
-- **AI 职业顾问** — 自然语言描述背景，AI 推荐岗位 + 生成 JD
-- **简历生成器 Pro** — 14 套专业模板 / 推荐与自定义双模式 / 实时预览
-- **AI 智能扩写** — 一句大白话 → STAR 法则专业描述
-- **PDF 解析** — 拖拽旧简历，AI 自动结构化填充
-- **AI 一键排版** — 按字数自动调整字号/行距，一页 A4 完美呈现
-- **职场通工具箱** — 税后薪资/五险一金计算、Offer 对比、JD 解析 + 简历定制建议
+**Local use.** Keep the development server on your computer. Review the [privacy limits](#optional-services-and-privacy) before entering personal data.
 
-## 🚀 快速开始
+![The editor showing the fictional applicant 林星舟, a selected template and a live preview](docs/builder.png)
+
+## Run locally
+
+Use Python 3.12 with `venv` and pip. The launcher uses Bash. The first install requires package downloads or a populated package cache.
+
+Clone the repository and run the launcher. It creates `.venv`, installs runtime dependencies and starts Flask. No `.env` file is required.
 
 ```bash
-# 1. 克隆项目
-git clone https://github.com/你的用户名/resume-ai.git
-cd resume-ai
-
-# 2. 配置环境变量
-cp .env.example .env
-# 编辑 .env，填入你的 Gemini API Key（免费获取: https://aistudio.google.com/apikey）
-
-# 3. 启动
-bash run.sh
-
-# 4. 访问
-# http://localhost:8000
+git clone https://github.com/hxdhzx-arch/WEb_Job.git
+cd WEb_Job
+PYTHON=python3.12 ./run.sh
 ```
 
-## 📁 项目结构
+Open [the editor](http://127.0.0.1:5000/builder). If port 5000 is busy, run `PORT=51874 PYTHON=python3.12 ./run.sh` and use that port. Stop with Ctrl+C. The default database is `data/resume_ai.db` and tables are created at startup. A process-generated signing key invalidates local sessions on restart. No administrator is seeded by the launcher.
 
-```
-├── app.py                 # Flask 主入口 (6 个 API 路由)
-├── config.py              # API Key 轮询池
-├── run.sh                 # 一键启动脚本
-├── .env.example           # 环境变量示例
-├── requirements.txt       # Python 依赖
-├── services/
-│   ├── gemini_client.py   # Gemini API 调用 (原生 HTTP)
-│   ├── resume_analyzer.py # 简历诊断逻辑
-│   └── jd_matcher.py      # JD 匹配逻辑
-├── prompts/
-│   ├── resume_prompt.txt  # 诊断提示词
-│   └── jd_prompt.txt      # 匹配提示词
-├── static/
-│   ├── script.js          # 前端交互 (14模板引擎 + 状态管理)
-│   └── style.css          # 全站样式
-└── templates/
-    ├── index.html          # 首页 (Mac Mockup 动画)
-    ├── resume.html         # 简历诊断页
-    ├── jd_match.html       # JD 匹配页 (AI 职业顾问)
-    └── resume_builder.html # 简历编辑器 Pro
+For a manual install with the versions used in the acceptance run, use a fresh directory and run the following instead.
+
+```bash
+python3.12 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt -c constraints-py312.txt
+.venv/bin/python app.py
 ```
 
-## 🛠 技术栈
+### Try a fictional résumé
 
-- **后端**: Python 3.9+ / Flask / 原生 urllib (绕过 SDK 编码问题)
-- **前端**: 纯 Vanilla JS + HTML/CSS (零框架依赖)
-- **AI**: Google Gemini API (免费额度) / Groq (备选)
-- **PDF**: PyMuPDF (fitz)
+1. In a fresh browser profile, select **载入虚构示例**. Confirm only if you can replace the current draft. The [sample](static/demo.json) uses fictional people and organizations.
+2. Change **目标职位** to `自动化测试工程师`. Choose **清新** and reload. Check the title and selected layout.
+3. Click **导出 Word**. The DOCX contains editable sections and bullets. Its typography can differ from the browser preview. For the web layout, use browser print preview and inspect page breaks.
 
-## ⚠️ 注意
+## What works
 
-- `.env` 文件包含 API Key，已被 `.gitignore` 排除，**不会上传到 GitHub**
-- 首次运行 `run.sh` 会自动安装依赖
-- macOS 用户请使用 8000 端口 (5000 被 AirPlay 占用)
+| Entry point | Local behavior | Dependencies and gaps |
+| --- | --- | --- |
+| `/builder` | Edit, preview, save a browser draft, import/export JSON, export DOCX and open print UI | Layout selection is local. Word export uses Flask and python-docx. Multi-page printing needs manual checks. |
+| PDF import | pypdf reads selectable text on the Flask host | Filling the form requires Gemini. No OCR or standalone text download. Encrypted, empty and malformed files are rejected. |
+| `/resume` | Enter a résumé and validate input | Diagnosis, summaries and rewriting require Gemini. A score is advisory. |
+| `/jd` | Enter a job description or select an example | Matching, keyword suggestions and career advice require Gemini. No measured hiring or ATS pass probability. |
+| `/career-tools` | Calculate a rough salary estimate in JavaScript | Offer comparison requires Gemini. Calculation accuracy has not been audited. |
+| `/dashboard` | Account registration, password login and saved projects use v1 APIs | Account isolation tested via API. Full account lifecycle, email delivery and live billing remain unverified. |
+| `/personal-site` and `/web-resume` | Existing presets, conversion and publishing routes remain | AI generation requires Gemini. Review visibility and access controls before publishing. No hosting service is provided. |
+| `/healthz` | Checks the database with `SELECT 1` | External service flags report configuration only. |
 
-## 📜 License
+![Career tools with a sample salary input and an unconfigured AI notice](docs/career.png)
 
-MIT
+## Data flow
+
+```mermaid
+flowchart LR
+  B[Browser] --> L[Local draft storage]
+  B --> F[Flask on loopback]
+  F --> D[(SQLite by default)]
+  F --> W[python-docx]
+  W --> B
+  F --> P[pypdf text extraction]
+  P --> A[AI consent and limits]
+  F --> A
+  A --> M[Pattern masking]
+  M --> G[Google Gemini]
+  F -. optional .-> S[SMTP and Stripe]
+```
+
+`app.py` wires pages, export and legacy routes. `backend/api/` contains versioned account, project and billing endpoints. `services/` contains AI, verification and legacy SQLite code. `templates/` and `static/` serve the UI.
+
+### Optional services and privacy
+
+Copy [.env.example](.env.example) to `.env` only if needed. Keep secrets out of source control. Set `GEMINI_API_KEYS` on the server and restart to enable AI. Actual requests may incur costs. Use a provider-side spending limit. The default model name is configurable with `GEMINI_MODEL`. Live availability has not been verified.
+
+- The browser asks before sending AI input. The server requires `X-AI-Consent: gemini` for configured AI processing. This header records a client assertion. It does not authenticate the caller.
+- Résumé text, job descriptions, extracted PDF text, salary or offer details may reach Google. Pattern masking can miss names, employers and contact details. Remove sensitive information first. The editor uses up to 4,000 extracted characters for AI import and site generation uses up to 5,000 résumé characters.
+- Prompts forbid fabricated qualifications or achievements. Selected rewrites reject new numbers and common credential terms. PDF fields must match source excerpts. Review every proposed change against the original. Semantic errors and false rejections remain possible.
+- Word export sends the résumé to the running Flask server. Signed-in editing may save projects to the database. Browser drafts persist across reloads. Clearing browser data leaves server records intact. Avoid shared devices and never publish a real résumé during tests.
+- The default request cap is 5 MiB including multipart overhead. PDF input is limited to 10 pages and 30,000 extracted characters. Parsing runs in the web process. Use trusted fixtures only.
+- AI routes share in-memory limits of 10 requests per IP per minute and 50 per process per day. Restarting resets counters. Multiple workers do not share them. Diagnosis and JD matching also debit 100 legacy credits per accepted attempt before model execution, including attempts that later fail.
+- Legacy résumé endpoints require a verified session. v1 projects use bearer tokens. The two stores have separate identities. SMTP is needed for real email codes. Legacy tables still use local SQLite even when `DATABASE_URL` changes the ORM database.
+
+The defaults target single-machine use. Before any network deployment, review untrusted HTML and uploads, token storage, logging and retention, migrations, shared limits, backups, real email and payment workflows. `requirements-server.txt` lists optional server dependencies. Existing deployment scripts are outside this acceptance run.
+
+## Verify and contribute
+
+```bash
+.venv/bin/python -m pip install -r requirements-dev.txt -c constraints-py312.txt
+.venv/bin/python -m pip check
+.venv/bin/python -m pytest -v
+```
+
+The tests use isolated databases, synthetic files and mocked providers. [CI](.github/workflows/test.yml) runs the Python checks. [Reproduction steps](docs/acceptance.md) include the separate Chrome test and individual results.
+
+### Maintenance priorities
+
+1. Compare the overlapping [career tools PR #1](https://github.com/hxdhzx-arch/WEb_Job/pull/1) and [PR #2](https://github.com/hxdhzx-arch/WEb_Job/pull/2) against current behavior. Add contract tests before adopting any missing APIs.
+2. Add multilingual PDF fixtures, isolate document parsing, improve draft validation and check print layouts on long résumés.
+3. Plan migration of legacy identities, shared spending controls and a retention policy. Verify sandbox services separately before evaluating public hosting.
+
+## License
+
+Original project code and assets are licensed under the [MIT License](LICENSE). Copyright © 2026 hxdhzx-arch. Third-party code, dependencies, fonts and other materials retain their respective licenses.

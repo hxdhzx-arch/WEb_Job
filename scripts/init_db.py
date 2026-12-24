@@ -121,9 +121,11 @@ def _seed_admin():
     admin_email = config.ADMIN_EMAIL
     admin_password = config.ADMIN_PASSWORD
 
+    if not admin_email or len(admin_password) < 12:
+        return
     existing = User.query.filter_by(email=admin_email).first()
     if existing:
-        print(f"  [跳过] 管理员 '{admin_email}' 已存在")
+        print("管理员配置已处理")
         return
 
     admin = User(
@@ -137,7 +139,7 @@ def _seed_admin():
     admin.set_password(admin_password)
     db.session.add(admin)
     db.session.commit()
-    print(f"  [+] 创建管理员: {admin_email}")
+    print("管理员配置已处理")
 
 
 if __name__ == "__main__":

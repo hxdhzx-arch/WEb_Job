@@ -1,0 +1,11 @@
+{
+  "resumeData": {
+    "basic": {"name": "林星舟（虚构）", "age": "", "phone": "", "email": "demo@example.invalid", "city": "云帆市", "years": "", "photo": ""},
+    "intent": {"job": "软件测试工程师", "salary": ""},
+    "education": [{"school": "纸月学院（虚构）", "major": "软件工程", "degree": "本科", "time": "2020–2024"}],
+    "work": [{"company": "纸月图书馆（虚构）", "title": "测试实习生", "time": "2024", "duties": ["为图书借阅流程整理测试用例，记录复现步骤。", "使用 Python 检查借阅记录的导出结果。"]}],
+    "skills": "Python · SQLite · pytest",
+    "intro": "喜欢把读者遇到的问题整理成开发者可以重复验证的测试用例。",
+    "certs": ""
+  }
+}

@@ -38,15 +38,15 @@ class Subscription(db.Model):
     def is_active(self) -> bool:
         if self.status != "active":
             return False
-        return datetime.now(timezone.utc) < self.current_period_end
+        return datetime.now(timezone.utc) < self.current_period_end.replace(tzinfo=timezone.utc)
 
     @property
     def is_expired(self) -> bool:
-        return datetime.now(timezone.utc) >= self.current_period_end
+        return datetime.now(timezone.utc) >= self.current_period_end.replace(tzinfo=timezone.utc)
 
     @property
     def days_until_expiry(self) -> int:
-        delta = self.current_period_end - datetime.now(timezone.utc)
+        delta = self.current_period_end.replace(tzinfo=timezone.utc) - datetime.now(timezone.utc)
         return max(0, delta.days)
 
     def to_dict(self):

@@ -1,0 +1,6 @@
+<script src="/static/ai.js"></script>
+<p data-ai-enabled="{{ 'yes' if config.AI_ENABLED else 'no' }}" style="font-size:13px;line-height:1.6;margin:10px 0;color:inherit">
+{% if config.AI_ENABLED %}AI 操作需确认发送至 Google Gemini。请先删除敏感信息，逐条核对生成内容。
+{% else %}AI 未配置（GEMINI_API_KEYS）。可手动编辑简历、导出 Word 和估算薪资。{% endif %}
+<a href="/privacy" target="_blank">数据说明</a>
+</p>

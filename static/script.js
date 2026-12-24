@@ -49,11 +49,13 @@ function exportJSON(){var b=new Blob([JSON.stringify({resumeData:resumeData,TC:T
 function importJSON(input){if(!input.files||!input.files[0])return;var r=new FileReader();r.onload=function(e){try{var j=JSON.parse(e.target.result);if(j.resumeData)resumeData=j.resumeData;if(j.TC)TC=j.TC;saveToLocal();syncFormFromState();syncControlsFromTC();renderWorkExperience();renderEducation();buildTplGrid();renderPreview();}catch(err){alert("格式错误");}};r.readAsText(input.files[0]);input.value="";}
 function resetAll(){if(!confirm("清空所有？"))return;localStorage.removeItem(SAVE_KEY);localStorage.removeItem(SAVE_TC);location.reload();}
 
-function clearAllDataAndExit(){
+async function clearAllDataAndExit(){
   if(!confirm("确定要清除所有简历数据并离开吗？\n\n此操作将永久删除浏览器中保存的所有简历内容，不可恢复。"))return;
   localStorage.removeItem(SAVE_KEY);
   localStorage.removeItem(SAVE_TC);
+  sessionStorage.removeItem("pendingIntro");
   localStorage.clear();
+  await fetch("/api/auth/logout", {method:"POST"});
   window.location.href="/?cleared=1";
 }
 
@@ -183,10 +185,11 @@ function polishField(eOrFieldId, fieldIdMaybe, fieldLabelMaybe){
   if(!btn){ alert("操作失败：按钮状态异常，请刷新页面重试"); return; }
   var origHTML=btn.innerHTML;
   btn.disabled=true;btn.innerHTML='<span class="mini-spin"></span> 润色中';
-  var prompt="你是专业简历润色专家。请只对以下【"+fieldLabel+"】部分进行润色优化，要求：更专业、更精炼、突出量化成果。只输出润色后的文本，不加任何解释。\n\n原文：\n"+ta.value;
-  fetch("/api/polish-resume",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({resume_text:prompt})})
+  var prompt="你是专业简历润色专家。请只对以下【"+fieldLabel+"】部分进行润色优化，要求：更专业、更精炼、保留原有事实。只输出润色后的文本，不加任何解释。\n\n原文：\n"+ta.value;
+  aiFetch("/api/polish-resume",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({resume_text:prompt})})
   .then(function(r){return r.json().then(function(d){if(!r.ok)throw new Error(d.error||"润色失败");return d;});})
   .then(function(d){
+    if(!confirm("请核对事实与资格。确认替换原文？\n"+d.polished_text))return;
     ta.value=d.polished_text;
     if(fieldId==="b-skills")resumeData.skills=d.polished_text;
     else if(fieldId==="b-intro")resumeData.intro=d.polished_text;
@@ -213,10 +216,10 @@ function aiExpandDuties(btnEl){
   var origHTML=btnEl.innerHTML;
   btnEl.disabled=true;
   btnEl.innerHTML='<span class="expand-spin"></span> 扩写中…';
-  fetch("/api/auto-fill",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({text:rawText,context:context.trim()})})
+  aiFetch("/api/auto-fill",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({text:rawText,context:context.trim()})})
   .then(function(r){return r.json().then(function(d){if(!r.ok)throw new Error(d.error||"扩写失败");return d;});})
   .then(function(d){
-    // Parse expanded text into duty lines
+    if(!confirm("请核对职责和业绩。确认替换原文？\n"+d.expanded))return;
     var lines=d.expanded.split("\n").map(function(l){return l.replace(/^[\-\*·•\d\.]+\s*/,"").trim();}).filter(function(l){return l.length>0;});
     if(lines.length>0){
       resumeData.work[idx].duties=lines;
@@ -238,15 +241,16 @@ function handlePdfSelect(input){if(input.files&&input.files[0])uploadPdf(input.f
 
 function uploadPdf(file){
   if(!file.name.toLowerCase().endsWith(".pdf")){setUploadStatus("请上传 PDF 文件","error");return;}
-  if(file.size>10*1024*1024){setUploadStatus("文件过大（最大 10MB）","error");return;}
+  if(file.size>=5*1024*1024){setUploadStatus("文件过大（请求上限 5 MiB）","error");return;}
   setUploadStatus("AI 正在解析简历…","loading");
   var fd=new FormData();fd.append("file",file);
-  fetch("/api/parse-resume-pdf",{method:"POST",body:fd})
+  aiFetch("/api/parse-resume-pdf",{method:"POST",body:fd})
   .then(function(r){return r.json().then(function(d){if(!r.ok)throw new Error(d.error||"解析失败");return d;});})
   .then(function(d){
     if(!d.resumeData){throw new Error("返回数据格式异常");}
     // Merge parsed data into resumeData
     var rd=d.resumeData;
+    if(!confirm("请核对以下提取内容。确认填入编辑器？\n"+JSON.stringify(rd,null,2)))return;
     if(rd.basic){for(var k in rd.basic){if(rd.basic[k])resumeData.basic[k]=rd.basic[k];}}
     if(rd.intent){for(var k in rd.intent){if(rd.intent[k])resumeData.intent[k]=rd.intent[k];}}
     if(rd.education&&rd.education.length)resumeData.education=rd.education;
@@ -598,40 +602,36 @@ function getResumeText(){var f=document.getElementById("free-mode");if(f&&f.styl
 function showError(m){var t=document.getElementById("error-toast");if(!t)return;t.textContent=m;t.classList.add("visible");setTimeout(function(){t.classList.remove("visible");},4000);}
 function getScoreColor(s){return s>=80?"#10B981":s>=60?"#F59E0B":"#EF4444";}
 function renderScoreRing(id,sc,label){var c=document.getElementById(id);if(!c)return;var col=getScoreColor(sc),ci=2*Math.PI*54,off=ci-(sc/100)*ci;c.innerHTML='<div class="score-ring"><svg viewBox="0 0 128 128"><circle class="bg-circle" cx="64" cy="64" r="54"/><circle class="score-circle" cx="64" cy="64" r="54" stroke="'+col+'" stroke-dasharray="'+ci+'" stroke-dashoffset="'+ci+'"/></svg><div class="score-value" style="color:'+col+'">'+sc+'</div></div><div class="score-label">'+(label||"综合评分")+'</div>';requestAnimationFrame(function(){var el=c.querySelector(".score-circle");if(el)el.style.strokeDashoffset=off;});}
-function renderDimensions(id,dims){var c=document.getElementById(id);if(!c||!dims)return;var h="<h3>维度评分</h3>";for(var i=0;i<dims.length;i++){var d=dims[i],p=d.score*10,col=getScoreColor(p);h+='<div class="dim-item"><div class="dim-header"><span class="dim-name">'+d.name+'</span><span class="dim-score" style="color:'+col+'">'+d.score+'/10</span></div><div class="dim-bar"><div class="dim-bar-fill" data-width="'+p+'%" style="background:'+col+'"></div></div><div class="dim-comment">'+d.comment+'</div></div>';}c.innerHTML=h;requestAnimationFrame(function(){var fs=c.querySelectorAll(".dim-bar-fill");for(var j=0;j<fs.length;j++)fs[j].style.width=fs[j].getAttribute("data-width");});}
-function renderList(id,title,items,ic,lc){var c=document.getElementById(id);if(!c||!items||!items.length){if(c)c.style.display="none";return;}var h='<h3><span class="icon '+ic+'"></span>'+title+'</h3><ul class="info-list '+lc+'">';for(var i=0;i<items.length;i++)h+="<li>"+items[i]+"</li>";c.innerHTML=h+"</ul>";c.style.display="block";}
-function renderSummary(id,title,text){var c=document.getElementById(id);if(!c||!text){if(c)c.style.display="none";return;}c.innerHTML="<h3>"+title+"</h3><p>"+text+"</p>";c.style.display="block";}
+function renderDimensions(id,dims){var c=document.getElementById(id);if(!c||!dims)return;var h="<h3>维度评分</h3>";for(var i=0;i<dims.length;i++){var d=dims[i],p=d.score*10,col=getScoreColor(p);h+='<div class="dim-item"><div class="dim-header"><span class="dim-name">'+E(d.name)+'</span><span class="dim-score" style="color:'+col+'">'+E(d.score)+'/10</span></div><div class="dim-bar"><div class="dim-bar-fill" data-width="'+p+'%" style="background:'+col+'"></div></div><div class="dim-comment">'+E(d.comment)+'</div></div>';}c.innerHTML=h;requestAnimationFrame(function(){var fs=c.querySelectorAll(".dim-bar-fill");for(var j=0;j<fs.length;j++)fs[j].style.width=fs[j].getAttribute("data-width");});}
+function renderList(id,title,items,ic,lc){var c=document.getElementById(id);if(!c||!items||!items.length){if(c)c.style.display="none";return;}var h='<h3><span class="icon '+ic+'"></span>'+title+'</h3><ul class="info-list '+lc+'">';for(var i=0;i<items.length;i++)h+="<li>"+E(items[i])+"</li>";c.innerHTML=h+"</ul>";c.style.display="block";}
+function renderSummary(id,title,text){var c=document.getElementById(id);if(!c||!text){if(c)c.style.display="none";return;}c.innerHTML="<h3>"+title+"</h3><p>"+E(text)+"</p>";c.style.display="block";}
 var _lastResumeText="";
 function submitResume(){var consent=document.getElementById("privacy-consent");if(consent&&!consent.checked){showError("请先勾选同意隐私政策和用户协议");return;}
-  // Credit check
-  if(typeof PowerSystem!=="undefined"){PowerSystem.requirePower().then(function(ok){if(ok)_doSubmitResume();});return;}
   _doSubmitResume();
 }
-function _doSubmitResume(){var btn=document.getElementById("submit-btn"),rp=document.getElementById("result-panel"),text=getResumeText();if(!text){showError("请输入");return;}_lastResumeText=text;btn.disabled=true;btn.innerHTML='<span class="loading-spinner"></span>分析中...';rp.classList.remove("visible");fetch("/api/analyze-resume",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({resume_text:text})}).then(function(r){return r.json().then(function(d){if(!r.ok)throw new Error(d.error);return d;});}).then(function(d){renderScoreRing("score-container",d.overall_score||0);renderDimensions("dimensions-container",d.dimensions);renderList("highlights-container","亮点",d.highlights,"green","green");renderList("issues-container","待改进",d.issues,"red","red");renderList("suggestions-container","建议",d.suggestions,"blue","blue");renderSummary("summary-container","AI改写简介",d.rewritten_summary);var ps=document.getElementById("polish-section");if(ps)ps.style.display="block";rp.classList.add("visible");rp.scrollIntoView({behavior:"smooth"});PowerSystem.promptReview("resume_diag");}).catch(function(e){showError(e.message);}).finally(function(){btn.disabled=false;btn.innerHTML="开始诊断";});}
+function _doSubmitResume(){var btn=document.getElementById("submit-btn"),rp=document.getElementById("result-panel"),text=getResumeText();if(!text){showError("请输入");return;}_lastResumeText=text;btn.disabled=true;btn.innerHTML='<span class="loading-spinner"></span>分析中...';rp.classList.remove("visible");aiFetch("/api/analyze-resume",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({resume_text:text})}).then(function(r){return r.json().then(function(d){if(!r.ok)throw new Error(d.error);return d;});}).then(function(d){renderScoreRing("score-container",d.overall_score||0);renderDimensions("dimensions-container",d.dimensions);renderList("highlights-container","亮点",d.highlights,"green","green");renderList("issues-container","待改进",d.issues,"red","red");renderList("suggestions-container","建议",d.suggestions,"blue","blue");renderSummary("summary-container","AI改写简介",d.rewritten_summary);var ps=document.getElementById("polish-section");if(ps)ps.style.display="block";rp.classList.add("visible");rp.scrollIntoView({behavior:"smooth"});PowerSystem.promptReview("resume_diag");}).catch(function(e){showError(e.message);}).finally(function(){btn.disabled=false;btn.innerHTML="开始诊断";});}
 var _missingKeywords=[];
 function submitJdMatch(){var consent=document.getElementById("privacy-consent-jd");if(consent&&!consent.checked){showError("请先勾选同意隐私政策和用户协议");return;}
-  if(typeof PowerSystem!=="undefined"){PowerSystem.requirePower().then(function(ok){if(ok)_doSubmitJdMatch();});return;}
   _doSubmitJdMatch();
 }
-function _doSubmitJdMatch(){var btn=document.getElementById("submit-btn"),rp=document.getElementById("result-panel"),rt=getResumeText(),jt=document.getElementById("jd-input").value.trim();if(!rt||!jt){showError("请填写");return;}_lastResumeText=rt;_missingKeywords=[];btn.disabled=true;btn.innerHTML='<span class="loading-spinner"></span>匹配中...';rp.classList.remove("visible");fetch("/api/match-jd",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({resume_text:rt,jd_text:jt})}).then(function(r){return r.json().then(function(d){if(!r.ok)throw new Error(d.error);return d;});}).then(function(d){
+function _doSubmitJdMatch(){var btn=document.getElementById("submit-btn"),rp=document.getElementById("result-panel"),rt=getResumeText(),jt=document.getElementById("jd-input").value.trim();if(!rt||!jt){showError("请填写");return;}_lastResumeText=rt;_missingKeywords=[];btn.disabled=true;btn.innerHTML='<span class="loading-spinner"></span>匹配中...';rp.classList.remove("visible");aiFetch("/api/match-jd",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({resume_text:rt,jd_text:jt})}).then(function(r){return r.json().then(function(d){if(!r.ok)throw new Error(d.error);return d;});}).then(function(d){
   var score=d.match_score||0;
-  renderScoreRing("score-container",score,"🤖 ATS 模拟机器初筛通过率");
+  renderScoreRing("score-container",score,"JD 匹配参考分");
   // ATS Warning
   var aw=document.getElementById("ats-warning");
   if(aw){
-    if(score<60){aw.className="ats-warning danger";aw.innerHTML='<span class="ats-icon">🚨</span> <strong>高风险</strong>：当前通过率较低，存在被 ATS 系统自动拦截的风险。建议立即优化关键词覆盖率。';aw.style.display="block";}
-    else if(score<75){aw.className="ats-warning caution";aw.innerHTML='<span class="ats-icon">⚠️</span> <strong>需优化</strong>：通过率偏低，部分关键词未覆盖。建议补充缺失词以提高机筛通过率。';aw.style.display="block";}
-    else{aw.className="ats-warning safe";aw.innerHTML='<span class="ats-icon">✅</span> <strong>通过率良好</strong>：关键词覆盖较全面，ATS 机筛通过概率较高。';aw.style.display="block";}
+    aw.textContent="模型评分仅作参考，无法预测真实筛选结果。";
+    aw.style.display="block";
   }
-  if(d.sub_scores){var ss=d.sub_scores,lb={skill_match:"技能",experience_match:"经验",education_match:"学历",industry_match:"行业"},h="",ks=Object.keys(lb);for(var i=0;i<ks.length;i++){var v=ss[ks[i]]||0;h+='<div class="sub-score-item"><div class="sub-score-value" style="color:'+getScoreColor(v)+'">'+v+'</div><div class="sub-score-label">'+lb[ks[i]]+'</div></div>';}var sc=document.getElementById("sub-scores-container");if(sc)sc.innerHTML=h;}
+  if(d.sub_scores){var ss=d.sub_scores,lb={skill_match:"技能",experience_match:"经验",education_match:"学历",industry_match:"行业"},h="",ks=Object.keys(lb);for(var i=0;i<ks.length;i++){var v=Number(ss[ks[i]])||0;h+='<div class="sub-score-item"><div class="sub-score-value" style="color:'+getScoreColor(v)+'">'+v+'</div><div class="sub-score-label">'+lb[ks[i]]+'</div></div>';}var sc=document.getElementById("sub-scores-container");if(sc)sc.innerHTML=h;}
   // Keywords + inject section
   renderKeywordsWithInject("keywords-container",d.matched_keywords,d.missing_keywords);
   _missingKeywords=d.missing_keywords||[];
   var injectSec=document.getElementById("inject-section");
   if(injectSec){injectSec.style.display=_missingKeywords.length>0?"block":"none";document.getElementById("inject-result").style.display="none";}
   renderList("strengths-container","匹配优势",d.strengths,"green","green");renderList("gaps-container","差距分析",d.gaps,"red","red");renderList("suggestions-container","优化建议",d.suggestions,"blue","blue");renderSummary("summary-container","针对该岗位的个人简介",d.tailored_summary);var ps=document.getElementById("polish-section");if(ps)ps.style.display="block";rp.classList.add("visible");rp.scrollIntoView({behavior:"smooth"});PowerSystem.promptReview("jd_match");}).catch(function(e){showError(e.message);}).finally(function(){btn.disabled=false;btn.innerHTML="开始匹配分析";});}
-function polishResume(){var btn=document.getElementById("polish-btn"),rd=document.getElementById("polish-result");if(!_lastResumeText){showError("无内容");return;}btn.disabled=true;btn.innerHTML='<span class="loading-spinner"></span>润色中...';rd.style.display="none";fetch("/api/polish-resume",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({resume_text:_lastResumeText})}).then(function(r){return r.json().then(function(d){if(!r.ok)throw new Error(d.error);return d;});}).then(function(d){rd.innerHTML='<h3 style="color:#007AFF;margin-bottom:12px">润色结果</h3><div style="white-space:pre-wrap;line-height:1.8;font-size:14px;color:#374151">'+d.polished_text.replace(/</g,"&lt;")+'</div><div style="margin-top:16px"><button class="btn btn-primary" style="max-width:360px" onclick="goToBuilder()">生成简历</button></div>';rd.style.display="block";_lastResumeText=d.polished_text;rd.scrollIntoView({behavior:"smooth"});}).catch(function(e){showError(e.message);}).finally(function(){btn.disabled=false;btn.innerHTML="AI润色";});}
-function goToBuilder(){window.location.href="/builder?intro="+encodeURIComponent(_lastResumeText);}
+function polishResume(){var btn=document.getElementById("polish-btn"),rd=document.getElementById("polish-result");if(!_lastResumeText){showError("无内容");return;}btn.disabled=true;btn.innerHTML='<span class="loading-spinner"></span>润色中...';rd.style.display="none";aiFetch("/api/polish-resume",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({resume_text:_lastResumeText})}).then(function(r){return r.json().then(function(d){if(!r.ok)throw new Error(d.error);return d;});}).then(function(d){rd.innerHTML='<h3 style="color:#007AFF;margin-bottom:12px">润色结果</h3><div style="white-space:pre-wrap;line-height:1.8;font-size:14px;color:#374151">'+d.polished_text.replace(/</g,"&lt;")+'</div><div style="margin-top:16px"><button class="btn btn-primary" style="max-width:360px" onclick="goToBuilder()">生成简历</button></div>';rd.style.display="block";_lastResumeText=d.polished_text;rd.scrollIntoView({behavior:"smooth"});}).catch(function(e){showError(e.message);}).finally(function(){btn.disabled=false;btn.innerHTML="AI润色";});}
+function goToBuilder(){sessionStorage.setItem("pendingIntro",_lastResumeText);window.location.href="/builder";}
 
 // ══ Career Advisor Modal ══
 function openCareerModal(){
@@ -656,7 +656,7 @@ function submitCareerQuery(){
   btn.disabled=true;
   btn.innerHTML='<span class="loading-spinner"></span> AI 分析中，请稍候...';
   resultDiv.style.display="none";
-  fetch("/api/career-advisor",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({user_query:ta.value})})
+  aiFetch("/api/career-advisor",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({user_query:ta.value})})
   .then(function(r){return r.json().then(function(d){if(!r.ok)throw new Error(d.error||"请求失败");return d;});})
   .then(function(d){
     var h='';
@@ -684,7 +684,7 @@ function submitCareerQuery(){
     resultDiv.scrollIntoView({behavior:"smooth",block:"nearest"});
   })
   .catch(function(e){
-    resultDiv.innerHTML='<div style="padding:16px;background:#FEF2F2;border-radius:10px;color:#DC2626;font-size:.88rem">'+e.message+'</div>';
+    resultDiv.innerHTML='<div style="padding:16px;background:#FEF2F2;border-radius:10px;color:#DC2626;font-size:.88rem">'+E(e.message)+'</div>';
     resultDiv.style.display="block";
   })
   .finally(function(){
@@ -714,8 +714,8 @@ function renderKeywordsWithInject(id,m,mi){
   var c=document.getElementById(id);if(!c)return;
   if((!m||!m.length)&&(!mi||!mi.length)){c.style.display="none";return;}
   var h="<h3>关键词覆盖分析</h3>";
-  if(m&&m.length){h+='<div class="keyword-group"><div class="keyword-group-label">✅ 已覆盖 ('+m.length+')</div><div class="keyword-tags">';for(var i=0;i<m.length;i++)h+='<span class="keyword-tag matched">'+m[i]+'</span>';h+="</div></div>";}
-  if(mi&&mi.length){h+='<div class="keyword-group"><div class="keyword-group-label">❌ 未覆盖 ('+mi.length+') — 这些关键词缺失会降低 ATS 通过率</div><div class="keyword-tags">';for(var j=0;j<mi.length;j++)h+='<span class="keyword-tag missing">'+mi[j]+'</span>';h+="</div></div>";}
+  if(m&&m.length){h+='<div class="keyword-group"><div class="keyword-group-label">✅ 已覆盖 ('+m.length+')</div><div class="keyword-tags">';for(var i=0;i<m.length;i++)h+='<span class="keyword-tag matched">'+E(m[i])+'</span>';h+="</div></div>";}
+  if(mi&&mi.length){h+='<div class="keyword-group"><div class="keyword-group-label">❌ 未覆盖 ('+mi.length+') — 仅补充确实具备的技能</div><div class="keyword-tags">';for(var j=0;j<mi.length;j++)h+='<span class="keyword-tag missing">'+E(mi[j])+'</span>';h+="</div></div>";}
   c.innerHTML=h;c.style.display="block";
 }
 
@@ -726,7 +726,7 @@ function injectMissingKeywords(){
   btn.disabled=true;
   btn.innerHTML='<span class="inject-spin"></span> AI 正在智能融合关键词...';
   resultDiv.style.display="none";
-  fetch("/api/inject-keywords",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({resume_text:_lastResumeText,missing_keywords:_missingKeywords})})
+  aiFetch("/api/inject-keywords",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({resume_text:_lastResumeText,missing_keywords:_missingKeywords})})
   .then(function(r){return r.json().then(function(d){if(!r.ok)throw new Error(d.error||"融合失败");return d;});})
   .then(function(d){
     _lastResumeText=d.enhanced_resume;
@@ -735,7 +735,7 @@ function injectMissingKeywords(){
     resultDiv.scrollIntoView({behavior:"smooth",block:"nearest"});
   })
   .catch(function(e){
-    resultDiv.innerHTML='<div style="padding:14px;background:#FEF2F2;border-radius:10px;color:#DC2626;font-size:.88rem">'+e.message+'</div>';
+    resultDiv.innerHTML='<div style="padding:14px;background:#FEF2F2;border-radius:10px;color:#DC2626;font-size:.88rem">'+E(e.message)+'</div>';
     resultDiv.style.display="block";
   })
   .finally(function(){btn.disabled=false;btn.innerHTML="⚡ 一键智能融合缺失关键词到简历";});
@@ -743,10 +743,7 @@ function injectMissingKeywords(){
 
 function applyToBuilder(){
   if(!_lastResumeText)return;
-  // Save enhanced resume to localStorage for builder to pick up
-  var builderData={basic:{name:"",age:"",phone:"",email:"",city:"",years:"",photo:""},intent:{job:"",salary:""},education:[{school:"",major:"",degree:"",time:""}],work:[{company:"",title:"",time:"",duties:[""]}],skills:"",intro:_lastResumeText,certs:""};
-  try{localStorage.setItem("resumeAI_data",JSON.stringify(builderData));}catch(e){}
-  window.location.href="/builder?intro="+encodeURIComponent(_lastResumeText);
+  sessionStorage.setItem("pendingIntro",_lastResumeText);window.location.href="/builder";
 }
 
 // ══ 13. Init ══
@@ -760,9 +757,25 @@ document.addEventListener("DOMContentLoaded",function(){
     updateBuilderPreviewScale();
     window.addEventListener("resize", debounce(updateBuilderPreviewScale, 120));
   }
-  var p=new URLSearchParams(window.location.search);
-  if(p.get("intro")){var el=document.getElementById("b-intro");if(el){el.value=decodeURIComponent(p.get("intro"));resumeData.intro=el.value;saveToLocal();}}
+  var intro=sessionStorage.getItem("pendingIntro");
+  if(intro && document.getElementById("b-intro")){
+    sessionStorage.removeItem("pendingIntro");
+    if(!resumeData.intro || confirm("替换当前自我评价？")){
+      document.getElementById("b-intro").value=resumeData.intro=intro;
+      liveRender();
+    }
+  }
 });
+
+async function loadDemo(){
+  if (!confirm("虚构样例将替换当前草稿。请先导出需要保留的内容，确认继续？")) return;
+  const response = await fetch("/static/demo.json");
+  resumeData = (await response.json()).resumeData;
+  syncFormFromState();
+  renderWorkExperience();
+  renderEducation();
+  liveRender();
+}
 
 function exportWord() {
   var btns = document.querySelectorAll('button[onclick="exportWord()"]');
